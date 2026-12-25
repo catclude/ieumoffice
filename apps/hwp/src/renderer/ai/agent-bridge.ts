@@ -18,6 +18,8 @@ export type AgentBridgeEditor = Pick<RhwpEditor, 'plugins'>
 const METHODS = [
   'foreignChanges',
   'readText',
+  'readOpenText',
+  'applyOpenTextEdits',
   'listPictures',
   'readPicture',
   'documentProfile',

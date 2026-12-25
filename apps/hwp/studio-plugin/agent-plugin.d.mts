@@ -2154,6 +2154,12 @@ export interface AgentPluginSurface {
     expectedRevision: number,
   ): Promise<{ ok: true; wasDirty: boolean }> | undefined
   readText(): string
+  readOpenText(): { revision: string; content: string }
+  applyOpenTextEdits(
+    revision: string,
+    edits: import('@genoffice/electron-utils/open-text-edit').OpenTextEdit[],
+    expires: number,
+  ): { ok: true; applied: number } | { ok: false; reason: string } | Promise<never>
   listPictures(): AgentPictureList
   readPicture(picture: number): AgentReadPictureResult
   deletePicture(picture: number, options?: AgentChangeOptions): AgentPictureEditResult

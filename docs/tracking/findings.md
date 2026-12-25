@@ -1,5 +1,12 @@
 # 풀리지 않은 문제
 
+## Windows Markdown 시험: 경로 구분자 전제와 전체 묶음의 시간 초과
+
+- **조건.** Windows에서 `npm run test -w @genoffice/markdown`을 기본 병렬 워커로 돌린다. 2026-12-26 열린 문서 MCP 편집 검증에서는 2,513개 통과, 5개 실패, 4개 건너뜀을 보았다.
+- **보이는 것.** `image-export.test.ts`의 `root + '/'` 비교와 `wiki-tags.test.ts`의 `/vault` 가짜 파일 시스템 비교가 실패한다. 변경 전 HEAD의 Markdown 소스와 같은 시험을 임시 사본에서 실행해도 두 실패가 같다. `bounded-tokenizers`, `source-splice`, `roundtrip-corpus-4`의 시간 제한 실패는 해당 세 파일을 `node ../../node_modules/vitest/vitest.mjs run tests/bounded-tokenizers.test.ts tests/source-splice.test.ts tests/roundtrip-corpus-4.test.ts --maxWorkers=2 --no-file-parallelism`로 다시 실행하면 357개가 모두 통과한다.
+- **왜 중요한가.** 열린 문서 편집과 무관한 Windows 경로 전제와 병렬 부하가 전체 검사 실패로 보여 새 기능의 회귀와 구별해야 한다.
+- **지금 못 푸는 이유.** 경로 비교와 전체 문서 모음 시험의 실행 예산을 바꾸는 일은 열린 Markdown·한글 MCP 편집 범위 밖이다. 기능 소스나 기존 시험의 기대값은 고치지 않았다.
+
 ## 모바일 Rust 시험: `formats_tests`의 큰 파일 시험이 병렬 실행에서 가끔 실패한다
 
 - **조건.** `cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml`을 기본 병렬 스레드 수로 실행한다(`apps/mobile/src-tauri/tests/formats_tests.rs`의 32 MiB 초과 DOCX 거절 시험 `docx_read_refuses_an_oversized_file_before_returning_bytes`와 18 MiB 텍스트 범위 읽기 시험 `text_probe_and_read_range_open_large_md_and_txt_without_size_refusal`).

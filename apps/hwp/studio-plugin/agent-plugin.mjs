@@ -10317,7 +10317,137 @@ export const agentPlugin = {
       }
     }
 
+    const insertParagraphsInto = (doc, anchor, occurrence, where, paragraphs, mustKeep) => {
+      const { box, plain, refusal } = locate(doc, anchor, occurrence, where)
+      if (!box) throw fail('BAD_ARGUMENT', refusal?.reason ?? 'anchor not found')
+      const before = objectsOf(doc)
+      const texts = [...paragraphs]
+      let at = box.index
+      const intoEmpty = where === 'end' && isEmptyDocument(doc, box)
+      if (intoEmpty) {
+        const first = texts.shift()
+        if (first) box.insert(at, first)
+      }
+      if (where === 'before') {
+        box.splitStart(at)
+        const first = texts.shift()
+        if (first) box.insert(at, first)
+      }
+      const beforeBody = where === 'after' && opensBeforeBody(doc, box, plain)
+      for (const text of texts) {
+        if (beforeBody && at === box.index) box.split(at + 1, 0)
+        else openAfter(box, at, plain && at === box.index)
+        at += 1
+        if (text) box.insert(at, text)
+      }
+      mustKeep(before, objectsOf(doc))
+      const first = where === 'before' || intoEmpty ? box.index : box.index + 1
+      return {
+        ok: true,
+        count: paragraphs.length,
+        inTable: box.inTable,
+        place: box.place(first, paragraphs[0].length),
+        marks: paragraphs.map((text, k) => box.place(first + k, text.length)),
+      }
+    }
+
     const api = {
+      readOpenText: guarded(() =>
+        host.read((doc) => ({
+          revision: `${documentId}:${revision}`,
+          content: textOf(doc),
+        })),
+      ),
+
+      /** One guarded transaction: a late refusal rolls back all earlier edits too. */
+      applyOpenTextEdits: guarded((expected, edits, expires) => {
+        if (expected !== `${documentId}:${revision}`) {
+          throw fail('CHANGED', 'the document changed since the read; read_open_text again')
+        }
+        if (!Number.isFinite(expires) || expires < Date.now())
+          throw fail('CHANGED', 'the text request expired')
+        if (!Array.isArray(edits) || edits.length < 1 || edits.length > 100) {
+          throw fail('BAD_ARGUMENT', 'edits must contain 1 to 100 operations')
+        }
+        for (const edit of edits) {
+          if (!edit || !['replace_text', 'insert_paragraphs'].includes(edit.op)) {
+            throw fail('BAD_ARGUMENT', 'unsupported text edit')
+          }
+          if (
+            edit.occurrence != null &&
+            (!Number.isSafeInteger(edit.occurrence) || edit.occurrence < 1)
+          ) {
+            throw fail('BAD_ARGUMENT', 'occurrence must be a positive integer')
+          }
+          if (edit.op === 'replace_text') {
+            if (typeof edit.find !== 'string' || !edit.find)
+              throw fail('BAD_ARGUMENT', 'find is required')
+            checkLineText(edit.find)
+            checkLineText(edit.text)
+          } else {
+            checkWhere(edit.where)
+            checkParagraphs(edit.paragraphs)
+            if (edit.where !== 'end' && (typeof edit.anchor !== 'string' || !edit.anchor)) {
+              throw fail('BAD_ARGUMENT', 'anchor is required')
+            }
+          }
+        }
+        const applyInto = (doc, mustKeep) => {
+          const before = objectsOf(doc)
+          const memos = memoEntriesOf(doc)
+          for (const edit of edits) {
+            if (edit.op === 'replace_text') {
+              const picked = pickHit(searchAll(doc, edit.find), edit.occurrence)
+              if (!picked.hit || !isReplaceable(picked.hit) || spansObject(doc, picked.hit)) {
+                throw fail('BAD_ARGUMENT', picked.reason ?? 'unsupported or protected text')
+              }
+              replaceHit(doc, picked.hit, edit.text)
+            } else {
+              insertParagraphsInto(
+                doc,
+                edit.anchor ?? '',
+                edit.occurrence,
+                edit.where,
+                edit.paragraphs,
+                mustKeep,
+              )
+            }
+          }
+          mustKeep(before, objectsOf(doc))
+          const left = new Set(memoEntriesOf(doc).map((memo) => memo.id))
+          if (memos.some((memo) => !left.has(memo.id)))
+            throw fail('BAD_ARGUMENT', 'the edit would remove a memo')
+          return { ok: true, applied: edits.length }
+        }
+        try {
+          return keepingObjects((mustKeep) => {
+            // Validate sequential targets and protected content on an isolated in-memory copy.
+            // Expected refusals never enter the studio's rollback/recovery path.
+            host.read((doc) => {
+              const clone = new doc.constructor(doc.exportHwp())
+              try {
+                applyInto(clone, mustKeep)
+              } finally {
+                clone.free()
+              }
+            })
+            if (expires <= Date.now()) throw fail('CHANGED', 'the text request expired')
+            return change('mcp-text-edits', (doc) => applyInto(doc, mustKeep), { foreign: true })
+          })
+        } catch (error) {
+          // The real studio restores editing/history asynchronously after a rollback.
+          // Do not issue another readable revision until that recovery has settled.
+          if (error?.report && typeof error.report.then === 'function') {
+            return error.report.then((report) => {
+              if (report?.recovery !== 'succeeded') {
+                throw fail('RECOVERY_REQUIRED', 'the editor needs recovery before further edits')
+              }
+              throw asError(error.cause ?? error)
+            })
+          }
+          throw error
+        }
+      }),
       foreignChanges: () => foreign,
 
       /** Moves with every edit of the document and every document swapped in; reads nothing. */
@@ -10523,46 +10653,7 @@ export const agentPlugin = {
         return keepingObjects((mustKeep) =>
           change(
             'insert-paragraphs',
-            (doc) => {
-              const { box, plain } = locate(doc, anchor, occurrence, where)
-              if (!box) throw fail('CHANGED', 'the document changed mid-call')
-              const before = objectsOf(doc)
-              const texts = [...paragraphs]
-              let at = box.index
-              // the first text of a new document is written into its empty paragraph: an
-              // empty line in front would also push a title box or a head table down from
-              // the top of the page
-              const intoEmpty = where === 'end' && isEmptyDocument(doc, box)
-              if (intoEmpty) {
-                const first = texts.shift()
-                if (first) box.insert(at, first)
-              }
-              if (where === 'before') {
-                // splitting at the start leaves an empty paragraph in front, formatted like this one
-                box.splitStart(at)
-                const first = texts.shift()
-                if (first) box.insert(at, first)
-              }
-              // after a heading the first one is split off the front of the body paragraph
-              // that follows; the rest are made after it and so look like it too
-              const beforeBody = where === 'after' && opensBeforeBody(doc, box, plain)
-              for (const text of texts) {
-                // only the anchor can hold an object; the paragraphs made here are plain text
-                if (beforeBody && at === box.index) box.split(at + 1, 0)
-                else openAfter(box, at, plain && at === box.index)
-                at += 1
-                if (text) box.insert(at, text)
-              }
-              mustKeep(before, objectsOf(doc))
-              const first = where === 'before' || intoEmpty ? box.index : box.index + 1
-              return {
-                ok: true,
-                count: paragraphs.length,
-                inTable: box.inTable,
-                place: box.place(first, paragraphs[0].length),
-                marks: paragraphs.map((text, k) => box.place(first + k, text.length)),
-              }
-            },
+            (doc) => insertParagraphsInto(doc, anchor, occurrence, where, paragraphs, mustKeep),
             options,
           ),
         )

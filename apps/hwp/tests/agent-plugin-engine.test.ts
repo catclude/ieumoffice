@@ -24,7 +24,14 @@ const GUIDE = '이곳을 마우스로 누르고 내용을 입력하세요.'
  * A small document built with the engine itself:
  *   제목 / 첫째 문단입니다. / 둘째 문단입니다. / [2×2 table: 구분 내용 대상 업체] / 끝 문단입니다.
  */
-function openEditor(options: { fields?: boolean; endsWithTable?: boolean; blank?: boolean } = {}) {
+function openEditor(
+  options: {
+    fields?: boolean
+    endsWithTable?: boolean
+    blank?: boolean
+    recovery?: Promise<{ recovery: string }>
+  } = {},
+) {
   let doc = HwpDocument.createEmpty()
   doc.createBlankDocument()
   // the empty fourth paragraph is where the table goes
@@ -65,11 +72,19 @@ function openEditor(options: { fields?: boolean; endsWithTable?: boolean; blank?
       const before = doc.exportHwp()
       try {
         const result = fn({ doc: () => doc, deferPagination: () => {} } as never)
+        if (options.recovery && _label === 'mcp-text-edits')
+          throw new Error('simulated transaction failure')
         history.push(before)
         emit()
         return result
       } catch (thrown) {
         doc = new HwpDocument(before)
+        if (options.recovery) {
+          throw Object.assign(new Error('Studio rollback'), {
+            cause: thrown,
+            report: options.recovery,
+          })
+        }
         throw thrown
       }
     },
@@ -100,6 +115,7 @@ function openEditor(options: { fields?: boolean; endsWithTable?: boolean; blank?
       (JSON.parse(doc.getControls()) as { ctrlId: string }[]).filter((c) => c.ctrlId === 'tbl')
         .length,
     steps: () => history.length,
+    nativeUndo: () => host.automation.execute('edit:undo'),
     /** the engine's document, for what the plugin does not report */
     doc: () => doc,
     reopen: () => {
@@ -137,6 +153,116 @@ const ORIGINAL = [
   '업체',
   '끝 문단입니다.',
 ]
+
+describe('live MCP text batches', () => {
+  it('waits for the real studio rollback report before returning a failed batch', async () => {
+    let finish!: (report: { recovery: string }) => void
+    const recovery = new Promise<{ recovery: string }>((resolve) => {
+      finish = resolve
+    })
+    const editor = openEditor({ recovery })
+    const read = editor.plugin.readOpenText()
+    const result = editor.plugin.applyOpenTextEdits(
+      read.revision,
+      [{ op: 'replace_text', find: '첫째', text: 'changed' }],
+      Date.now() + 30_000,
+    )
+    let settled = false
+    const failed = Promise.resolve(result).catch((error: Error) => {
+      settled = true
+      return error
+    })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    expect(editor.lines()).toEqual(ORIGINAL)
+    expect(editor.steps()).toBe(0)
+    finish({ recovery: 'succeeded' })
+    expect(await failed).toMatchObject({ message: 'simulated transaction failure' })
+  })
+  it.each(['hwp', 'hwpx'] as const)(
+    'preserves unsaved text, formatting and tables through one Undo and %s reopen',
+    (format) => {
+      const editor = openEditor()
+      editor.plugin.replaceText('첫째', '미저장')
+      editor.plugin.formatText('둘째', null, false, { bold: true })
+      const before = editor.lines()
+      const steps = editor.steps()
+      const read = editor.plugin.readOpenText()
+      expect(read.content).toContain('미저장')
+      const result = editor.plugin.applyOpenTextEdits(
+        read.revision,
+        [
+          { op: 'replace_text', find: '미저장', text: '바꾼' },
+          {
+            op: 'insert_paragraphs',
+            anchor: '바꾼 문단',
+            where: 'after',
+            paragraphs: ['새 문단', '다음 문단'],
+          },
+        ],
+        Date.now() + 30_000,
+      )
+      expect(result).toEqual({ ok: true, applied: 2 })
+      expect(editor.steps()).toBe(steps + 1)
+      expect(editor.tables()).toBe(1)
+      expect(editor.chars(4, 0).bold).toBe(true)
+      const bytes = format === 'hwp' ? editor.doc().exportHwp() : editor.doc().exportHwpx()
+      const reopened = new HwpDocument(bytes)
+      expect(JSON.parse(reopened.getTextFileText())).toContain('새 문단')
+      expect(JSON.parse(reopened.getTextFileText())).toContain('바꾼')
+      reopened.free()
+      editor.nativeUndo()
+      expect(editor.lines()).toEqual(before)
+      expect(editor.tables()).toBe(1)
+    },
+  )
+
+  it('rolls back a late refusal without losing the unsaved draft or adding history', () => {
+    const editor = openEditor()
+    editor.plugin.replaceText('첫째', '미저장')
+    const before = editor.lines()
+    const steps = editor.steps()
+    const read = editor.plugin.readOpenText()
+    expect(() =>
+      editor.plugin.applyOpenTextEdits(
+        read.revision,
+        [
+          { op: 'replace_text', find: '미저장', text: 'bad' },
+          {
+            op: 'insert_paragraphs',
+            anchor: 'missing target',
+            where: 'after',
+            paragraphs: ['bad'],
+          },
+        ],
+        Date.now() + 30_000,
+      ),
+    ).toThrow()
+    expect(editor.lines()).toEqual(before)
+    expect(editor.steps()).toBe(steps)
+  })
+
+  it('refuses stale, foreign-tab and expired reads without any changes', () => {
+    const editor = openEditor()
+    const other = openEditor()
+    const read = editor.plugin.readOpenText()
+    const edits = [{ op: 'replace_text' as const, find: '첫째', text: 'bad' }]
+    expect(() =>
+      other.plugin.applyOpenTextEdits(read.revision, edits, Date.now() + 30_000),
+    ).toThrow()
+    expect(() => editor.plugin.applyOpenTextEdits(read.revision, edits, Date.now() - 1)).toThrow(
+      'expired',
+    )
+    editor.plugin.replaceText('둘째', '미저장')
+    const before = editor.lines()
+    const steps = editor.steps()
+    expect(() =>
+      editor.plugin.applyOpenTextEdits(read.revision, edits, Date.now() + 30_000),
+    ).toThrow('changed')
+    expect(editor.lines()).toEqual(before)
+    expect(editor.steps()).toBe(steps)
+  })
+})
 
 describe('the document the tests work on', () => {
   it('reads as its paragraphs and table cells in order', () => {

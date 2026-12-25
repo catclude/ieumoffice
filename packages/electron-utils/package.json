@@ -32,6 +32,8 @@
     "./generated-images": "./src/generated-images.ts",
     "./mcp-tools-bridge": "./src/mcp-tools-bridge.ts",
     "./mcp-tools-channels": "./src/mcp-tools-channels.ts",
+    "./open-text-edit": "./src/open-text-edit.ts",
+    "./open-text-edit-bridge": "./src/open-text-edit-bridge.ts",
     "./numbered-export-paths": "./src/numbered-export-paths.ts",
     "./font-store": "./src/font-store.ts",
     "./office-encryption": "./src/office-encryption.ts",

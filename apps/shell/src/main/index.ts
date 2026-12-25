@@ -271,6 +271,7 @@ import { createDocsControl, installDocsBridge } from './mcp/docs-bridge'
 import { createSlidesControl } from './mcp/slides-bridge'
 import { createSheetsControl, installSheetsBridge } from './mcp/sheets-bridge'
 import { createOpenDocumentsControl, createOpenTargetResolver } from './mcp/open-documents-bridge'
+import { queryOpenText } from './mcp/open-text-queries'
 import { createDiagramControl } from './mcp/diagram-bridge'
 import { createWhiteboardControl } from './mcp/whiteboard-bridge'
 import { sanitizeFileBase } from './mcp/file-base'
@@ -380,6 +381,7 @@ import {
   exportHwpPdfHeadless,
   hwpFileRenamed,
   hwpReadText,
+  hwpSaveToPath,
   requestHwpPreview,
   requestHwpPrint,
   requestHwpSave,
@@ -12571,6 +12573,21 @@ app.whenReady().then(async () => {
     // documents the user has open: the tab list plus each family's own bridge,
     // so an agent reaches a tab nobody but the user opened
     openDocumentsControl: createOpenDocumentsControl({
+      openText: {
+        read: async (contents) =>
+          queryOpenText(contents, { action: 'read' }) as Promise<
+            import('@genoffice/electron-utils/open-text-edit').OpenTextSnapshot
+          >,
+        apply: async (contents, revision, edits) =>
+          queryOpenText(contents, { action: 'apply', revision, edits }) as Promise<{
+            applied: number
+          }>,
+      },
+      activate: (tabId) => {
+        if (activateDetached(tabId)) return
+        tabManager?.activateTab(tabId)
+        revealShellWindow()
+      },
       list: async () => {
         const tabs = tabManager ? await tabManager.openDocuments() : []
         return [...tabs, ...(await detachedOpenDocuments())]
@@ -12601,7 +12618,7 @@ app.whenReady().then(async () => {
         read: mindmapReadOutline,
         save: mindmapSaveToPath,
       },
-      hwp: { read: hwpReadText },
+      hwp: { read: hwpReadText, save: hwpSaveToPath },
       epub: {
         read: epubReadText,
         save: epubSaveToPath,

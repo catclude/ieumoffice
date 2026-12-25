@@ -1,4 +1,5 @@
 import { loadDocDefaultZoom } from '@genoffice/ui/doc-zoom-pref'
+import { createMarkdownTextSession } from './open-text-edit'
 import {
   captureMarkdownSource,
   roundTripMarkdownEnabled,
@@ -688,6 +689,36 @@ export default function App() {
     setShowFind(false)
     setSourceViewOpen(true)
   }, [currentFileText])
+
+  useEffect(() => {
+    if (!editor) return
+    const session = createMarkdownTextSession(editor, () => currentFileText() ?? '')
+    const answered = new Set<string>()
+    const off = window.markdownApi.openText.onRequest((request) => {
+      if (statusRef.current !== 'ready') return
+      if (answered.has(request.id)) return
+      answered.add(request.id)
+      if (answered.size > 1000) answered.delete(answered.values().next().value!)
+      try {
+        if (request.expires < Date.now()) throw new Error('the text request expired; read again')
+        if (sourceMode || sourceViewOpenRef.current || pendingSourceRef.current !== null) {
+          throw new Error('close the source pane before editing through MCP')
+        }
+        if (savingRef.current) throw new Error('the document is being saved; try again')
+        const result =
+          request.action === 'read'
+            ? session.read()
+            : session.apply(request.revision, request.edits)
+        window.markdownApi.openText.reply({ id: request.id, ok: true, result })
+      } catch (error) {
+        window.markdownApi.openText.reply({ id: request.id, ok: false, error: String(error) })
+      }
+    })
+    return () => {
+      off()
+      session.dispose()
+    }
+  }, [editor, currentFileText, sourceMode])
 
   /** Push the pane's pending text into the editor now (the keystroke path is debounced). */
   const flushSource = useCallback(() => {

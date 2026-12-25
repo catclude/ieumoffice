@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { validateOpenTextEdits } from '@genoffice/electron-utils/open-text-edit'
 import { createEditor } from '@rhwp/editor'
 import type { ChromeVisibility, RhwpEditor } from '@rhwp/editor'
 import type { Params } from '@genoffice/i18n'
@@ -407,6 +408,43 @@ export default function App() {
   )
   const formReview = useMemo(() => createFormReviewSession(agentBridge), [agentBridge])
   useEffect(() => () => formReview.reset(), [formReview])
+
+  useEffect(() => {
+    if (phase !== 'ready') return
+    const answered = new Set<string>()
+    let running = false
+    return window.hwpApi.openText.onRequest((request) => {
+      if (answered.has(request.id)) return
+      answered.add(request.id)
+      if (answered.size > 1000) answered.delete(answered.values().next().value!)
+      void (async () => {
+        if (running || savingRef.current || memoBlockedRef.current || macroRecordingRef.current) {
+          throw new Error('the editor is busy; finish the current edit or save and try again')
+        }
+        if (request.expires < Date.now()) throw new Error('the text request expired; read again')
+        running = true
+        try {
+          if (request.action === 'read') return await pluginBridge.readOpenText()
+          validateOpenTextEdits(request.edits)
+          const result = await pluginBridge.applyOpenTextEdits(
+            request.revision,
+            request.edits,
+            request.expires,
+          )
+          if (!result.ok) throw new Error(`text edits refused: ${result.reason}`)
+          copierRef.current?.noteChange()
+          setDocRevision((value) => value + 1)
+          return { applied: result.applied }
+        } finally {
+          running = false
+        }
+      })().then(
+        (result) => window.hwpApi.openText.reply({ id: request.id, ok: true, result }),
+        (error) =>
+          window.hwpApi.openText.reply({ id: request.id, ok: false, error: String(error) }),
+      )
+    })
+  }, [phase, pluginBridge])
 
   /** the app's buttons over the right end of the editor's menu-tab row (menu-dock.ts) */
   const editorFrame = useCallback(() => editorRef.current?.element ?? null, [])

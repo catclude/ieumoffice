@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { driveAiBridge } from '@genoffice/electron-utils/drive-ai-bridge'
 import { generateEditorBridge } from '@genoffice/electron-utils/generate-editor-bridge'
 import { mcpToolsBridge } from '@genoffice/electron-utils/mcp-tools-bridge'
+import { openTextEditBridge } from '@genoffice/electron-utils/open-text-edit-bridge'
 import { outboundBridge } from '@genoffice/electron-utils/outbound-bridge'
 import { ACP_TOOL_BRIDGE_KEY } from '@genoffice/electron-utils/acp-tool-channels'
 import { acpToolBridge } from '@genoffice/electron-utils/acp-tool-bridge'
@@ -108,6 +109,7 @@ const aiSubscription: SubscriptionApi = {
 }
 
 const api: MarkdownApi = {
+  openText: openTextEditBridge(),
   consumePending: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.consumePending),
   takeSeed: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.seedTake),
   takeNoteAppend: () =>

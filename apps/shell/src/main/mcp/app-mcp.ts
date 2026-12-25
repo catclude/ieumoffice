@@ -137,6 +137,7 @@ async function loadMcpRuntime() {
     openDocsMod,
     diagramMod,
     whiteboardMod,
+    openTextMod,
   ] = await Promise.all([
     import('./mcp-server'),
     import('./tools/document-tools'),
@@ -148,6 +149,7 @@ async function loadMcpRuntime() {
     import('./tools/open-documents-tools'),
     import('./tools/diagram-tools'),
     import('./tools/whiteboard-tools'),
+    import('./tools/open-text-tools'),
   ])
   return {
     McpServerService: serverMod.McpServerService,
@@ -164,6 +166,7 @@ async function loadMcpRuntime() {
     createOpenDocumentTools: openDocsMod.createOpenDocumentTools,
     createDiagramTools: diagramMod.createDiagramTools,
     createWhiteboardTools: whiteboardMod.createWhiteboardTools,
+    createOpenTextTools: openTextMod.createOpenTextTools,
   }
 }
 
@@ -240,6 +243,7 @@ function buildTools(runtime: LoadedMcpRuntime): McpToolDefinition[] {
       defaultSaveDir: deps.defaultSaveDir,
       ...(deps.openDocumentsControl ? { control: deps.openDocumentsControl } : {}),
     }),
+    ...runtime.createOpenTextTools(deps.openDocumentsControl),
     // open diagrams: read a page, apply ops as one undo step (no session family)
     ...runtime.createDiagramTools({
       ...(deps.diagramControl ? { control: deps.diagramControl } : {}),

@@ -15,6 +15,17 @@ import type { EditorFamily } from './tools/formats'
  */
 
 export interface OpenDocumentsBridgeDeps {
+  openText?: {
+    read: (
+      contents: WebContents,
+    ) => Promise<import('@genoffice/electron-utils/open-text-edit').OpenTextSnapshot>
+    apply: (
+      contents: WebContents,
+      revision: string,
+      edits: import('@genoffice/electron-utils/open-text-edit').OpenTextEdit[],
+    ) => Promise<{ applied: number }>
+  }
+  activate?: (tabId: string) => void
   /** the tab-manager's open-document list, dirtiness already resolved */
   list: () => Promise<OpenDocumentTab[]>
   /**
@@ -70,9 +81,10 @@ export interface OpenDocumentsBridgeDeps {
     read: (contents: WebContents) => Promise<string>
     save: (contents: WebContents, filePath: string) => Promise<void>
   }
-  /** hwp: live text only; the document is saved by the user in its editor */
+  /** hwp: live text and the existing editor save flow (original path and format only) */
   hwp?: {
     read: (contents: WebContents) => Promise<string>
+    save?: (contents: WebContents, filePath: string) => Promise<void>
   }
   /**
    * book: its text in reading order with the unsaved edits, and the editor's
@@ -223,10 +235,10 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
       case 'pdf':
         throw new Error('a PDF cannot be saved through this tool: the pdf app is a viewer')
       case 'hwp':
-        throw new Error(
-          'an HWP document cannot be saved through this tool: it is saved by the user in its ' +
-            'editor. Pass unsaved:"discard" to close it without its changes, or leave it open',
-        )
+        if (!deps.hwp?.save) throw new Error('the HWP save bridge is unavailable')
+        if (!tab.filePath) throw new Error('save this new HWP document in its editor first')
+        await deps.hwp.save(await requireContents(tab, deps), filePath)
+        return
       case 'voice':
         throw new Error(
           'a voice note cannot be saved through this tool: it is saved by the user in its ' +
@@ -310,6 +322,21 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
   }
 
   return {
+    ...(deps.openText
+      ? {
+          readText: async (tab: OpenDocumentTab) =>
+            deps.openText!.read(await requireContents(tab, deps)),
+          applyText: async (
+            tab: OpenDocumentTab,
+            revision: string,
+            edits: import('@genoffice/electron-utils/open-text-edit').OpenTextEdit[],
+          ) => {
+            const contents = await requireContents(tab, deps)
+            deps.activate?.(tab.id)
+            return deps.openText!.apply(contents, revision, edits)
+          },
+        }
+      : {}),
     list: deps.list,
 
     read: readDocument,

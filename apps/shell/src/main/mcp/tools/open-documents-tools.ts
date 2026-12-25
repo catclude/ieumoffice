@@ -51,6 +51,14 @@ const READABLE_KINDS: ReadonlySet<TabKind> = new Set<TabKind>([
 ])
 
 export interface OpenDocumentsControl {
+  readText?: (
+    tab: OpenDocumentTab,
+  ) => Promise<import('@genoffice/electron-utils/open-text-edit').OpenTextSnapshot>
+  applyText?: (
+    tab: OpenDocumentTab,
+    revision: string,
+    edits: import('@genoffice/electron-utils/open-text-edit').OpenTextEdit[],
+  ) => Promise<{ applied: number }>
   /** every editor tab the user can see (Home and chrome-free Present tabs excluded) */
   list: () => Promise<OpenDocumentTab[]>
   /** live content of one open document, unsaved edits included */
@@ -219,9 +227,10 @@ export function createOpenDocumentTools(deps: OpenDocumentsDeps): McpToolDefinit
         'session is needed, and the UI switches to that tab so the user sees the change land. ' +
         'A mind map (kind "mindmap") reads as its outline text; there is no tool that edits one. ' +
         'PDF tabs are listed but cannot be read or closed here: the pdf app is a viewer, so an ' +
-        'open PDF has no readable or savable state through this tool. HWP tabs can be read ' +
-        '(paragraphs as lines, tables as " | " rows) but not edited or saved here: "close" on ' +
-        'an HWP tab with unsaved changes fails unless unsaved:"discard" is passed. ' +
+        'open PDF has no readable or savable state through this tool. Markdown and HWP/HWPX ' +
+        'tabs can be edited with read_open_text then apply_open_text_edits. HWP/HWPX save ' +
+        'uses the editor save checks and keeps the opened format; never-saved HWP tabs ' +
+        'must first be saved by the user. ' +
         'A book (kind "epub") reads as its text in reading order, headings as "#" lines; ' +
         'there is no tool that edits one. ' +
         'A diagram (kind "diagram") reads as the shape and edge table of every page, unsaved ' +
@@ -232,7 +241,7 @@ export function createOpenDocumentTools(deps: OpenDocumentsDeps): McpToolDefinit
         target: z
           .string()
           .optional()
-          .describe('path or tab id of the document; required for "read" and "close"'),
+          .describe('path or tab id of the document; required for "read", "save" and "close"'),
         unsaved: z
           .enum(['save', 'discard'])
           .optional()

@@ -921,6 +921,7 @@ export interface HwpFontNames {
 }
 
 export interface HwpApi {
+  openText: import('@genoffice/electron-utils/open-text-edit').OpenTextBridge
   /** path queued for this view when its tab was created; null for a view opened without a file */
   consumePending(): Promise<string | null>
   /**

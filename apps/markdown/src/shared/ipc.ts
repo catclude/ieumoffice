@@ -464,6 +464,7 @@ export interface ImageData {
 import type { MarkdownTheme } from './markdown-theme'
 import type { MarkdownPageRange, MarkdownPrintOptions } from './print-options'
 export interface MarkdownApi {
+  openText: import('@genoffice/electron-utils/open-text-edit').OpenTextBridge
   /** Take the md path pending for this view (queued at tab creation); null = new untitled document */
   consumePending(): Promise<string | null>
   /** A new untitled tab's starting text (a conversion's result), taken once; null otherwise */

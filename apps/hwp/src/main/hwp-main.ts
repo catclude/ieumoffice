@@ -592,6 +592,33 @@ async function pickPdfTarget(contents: WebContents): Promise<string | null> {
   return /.pdf$/i.test(picked.filePath) ? picked.filePath : `${picked.filePath}.pdf`
 }
 
+/** MCP saves only the existing tab path, through the same renderer save/clean check as closing. */
+export async function hwpSaveToPath(contents: WebContents, filePath: string): Promise<void> {
+  const wcId = contents.id
+  const current = savePathByWc.get(wcId)
+  if (!current || current !== filePath || !hwpFormatOfPath(current)) {
+    throw new Error(
+      'save this HWP document in its editor first; MCP cannot change its path or format',
+    )
+  }
+  if (contents.isDestroyed() || closeSaveWaiters.has(wcId) || saveWaiters.has(wcId)) {
+    throw new Error('the HWP document is closed or a save is already pending')
+  }
+  const ok = await new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      closeSaveWaiters.delete(wcId)
+      resolve(false)
+    }, 120_000)
+    closeSaveWaiters.set(wcId, (saved) => {
+      clearTimeout(timer)
+      resolve(saved)
+    })
+    contents.send(HWP_CHANNELS.closeSaveRequest)
+  })
+  if (!ok)
+    throw new Error('HWP save failed or was canceled; resolve the editor save notice and retry')
+}
+
 export function requestHwpSave(contents: WebContents, mode: SaveMode): Promise<boolean> {
   if (contents.isDestroyed()) return Promise.resolve(false)
   // a memo editor is open: its text is not in the document yet, so do not save over it
