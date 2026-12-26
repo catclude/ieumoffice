@@ -46,7 +46,8 @@
     "free-models:trial": "node tools/trial-free-models.mjs",
     "dist:mac": "node tools/prepare-voice.mjs && npm run notices && npm run build:all && npm run native:build:universal -w @genoffice/sheets && npm run native:build:universal -w @genoffice/file-parse && npm run dist:mac -w @genoffice/shell",
     "dist:win": "node tools/prepare-voice.mjs && npm run notices && npm run build:all && npm run dist:win -w @genoffice/shell",
-    "dist:linux": "node tools/prepare-voice.mjs && npm run notices && npm run build:all && npm run dist:linux -w @genoffice/shell"
+    "dist:linux": "node tools/prepare-voice.mjs && npm run notices && npm run build:all && npm run dist:linux -w @genoffice/shell",
+    "package:fork:win": "node tools/package-fork-win.mjs"
   },
   "dependencies": {
     "ws": "^8.21.1"

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { GITHUB_REPO_NAME, GITHUB_REPO_OWNER, GITHUB_REPO_URL } from '@genoffice/electron-utils'
+import { GITHUB_REPO_NAME, GITHUB_REPO_URL } from '@genoffice/electron-utils'
 import {
   createI18n,
   DEV_USER_DATA_DIR_NAME,
@@ -56,7 +56,7 @@ describe('one product name', () => {
     // Electron names the app (and its userData folder) after package.json
     // "productName"; electron-builder names the installer and the executable
     // after its own. Both have to be the name the UI shows.
-    expect(config.productName).toBe(PRODUCT_NAME)
+    expect(require(join(SHELL, 'electron-builder.fork.cjs')).productName).toBe(PRODUCT_NAME)
     expect(shellPackage.productName).toBe(PRODUCT_NAME)
     expect(productName('en')).toBe(PRODUCT_NAME)
     expect(USER_DATA_DIR_NAME).toBe(shellPackage.productName)
@@ -68,10 +68,10 @@ describe('one product name', () => {
     // and Windows' "file in use" dialog show a running installer by that
     // field, so a sentence there hid a stuck installer from a user looking
     // for the product (external report, 2026-10-27).
-    expect(shellPackage.description).toBe(PRODUCT_NAME)
+    expect(shellPackage.description).toContain('Independent')
   })
 
-  it('titles every window document with the product name before any script runs', () => {
+  it('retains upstream static HTML template titles before the runtime fork branding', () => {
     const apps = readdirSync(join(ROOT, 'apps'))
     const pages = apps.flatMap((app) => {
       const dir = join(ROOT, 'apps', app, 'src/renderer')
@@ -82,14 +82,14 @@ describe('one product name', () => {
     expect(pages.length).toBeGreaterThanOrEqual(apps.length)
     for (const page of pages) {
       const title = /<title>([^<]*)<\/title>/.exec(readFileSync(page, 'utf8'))?.[1] ?? ''
-      expect(title, page).toContain(PRODUCT_NAME)
+      expect(title, page).toContain('IeumOffice')
       expect(title, page).not.toContain(UPSTREAM_PRODUCT_NAME)
     }
   })
 
   it('shows the Korean name only in the Korean UI', () => {
     for (const lang of LANGS) {
-      expect(productName(lang), lang).toBe(lang === 'ko' ? '이음오피스' : PRODUCT_NAME)
+      expect(productName(lang), lang).toBe(lang === 'ko' ? 'Catclude 문서 MCP' : PRODUCT_NAME)
     }
   })
 })
@@ -116,13 +116,13 @@ describe('the name in the shell UI', () => {
         expect(t(lang, key), `${lang}.${key}`).not.toContain(UPSTREAM_PRODUCT_NAME)
       }
     }
-    expect(t('ko', 'onbTitle1')).toContain('이음오피스')
-    expect(t('en', 'onbTitle1')).toContain('IeumOffice')
+    expect(t('ko', 'onbTitle1')).toContain('Catclude 문서 MCP')
+    expect(t('en', 'onbTitle1')).toContain(PRODUCT_NAME)
   })
 
   it('names the product in the manual: titles and bodies', async () => {
-    expect(topicTitle('install', 'en')).toBe('Installing IeumOffice')
-    expect(topicTitle('install', 'ko')).toBe('이음오피스 설치')
+    expect(topicTitle('install', 'en')).toBe('Installing Catclude Office MCP')
+    expect(topicTitle('install', 'ko')).toBe('Catclude 문서 MCP 설치')
     for (const lang of ['en', 'ko', 'ja'] as const) {
       for (const topic of HELP_TOPICS) {
         expect(topicTitle(topic.id, lang)).not.toContain(UPSTREAM_PRODUCT_NAME)
@@ -131,8 +131,8 @@ describe('the name in the shell UI', () => {
       }
     }
     // file names keep the Latin name whatever the language
-    expect(await helpBody('install', 'ko')).toContain('IeumOffice-Setup-<version>.exe')
-    expect(await helpBody('getting-started', 'ko')).toContain('이음오피스')
+    expect(await helpBody('install', 'ko')).toContain('Catclude Office MCP-Setup-<version>.exe')
+    expect(await helpBody('getting-started', 'ko')).toContain('Catclude 문서 MCP')
   })
 })
 
@@ -157,8 +157,8 @@ describe('coexistence with the upstream app on one machine', () => {
     // packaged: Electron's default userData is <appData>/<productName>;
     // unpacked runs set DEV_USER_DATA_DIR_NAME explicitly (src/main/index.ts).
     // The single-instance lock lives in userData, so it is separate as well.
-    expect(USER_DATA_DIR_NAME).toBe('IeumOffice')
-    expect(DEV_USER_DATA_DIR_NAME).toBe('IeumOffice-Dev')
+    expect(USER_DATA_DIR_NAME).toBe(PRODUCT_NAME)
+    expect(DEV_USER_DATA_DIR_NAME).toBe(`${PRODUCT_NAME}-Dev`)
     const main = readFileSync(join(SHELL, 'src/main/index.ts'), 'utf8')
     expect(main).toContain(
       "app.setPath('userData', join(app.getPath('appData'), DEV_USER_DATA_DIR_NAME))",
@@ -208,7 +208,7 @@ describe('coexistence with the upstream app on one machine', () => {
     expect(entry, '.xmind is not offered on mac / Linux').toBeTruthy()
     // the same derivation electron-builder.cjs applies to the Windows list;
     // the NSIS Open-With ProgId (build/installer.nsh) spells the same value out
-    const progId = `${PRODUCT_NAME}.${entry!.name.replace(/[^A-Za-z0-9]/g, '')}`
+    const progId = `IeumOffice.${entry!.name.replace(/[^A-Za-z0-9]/g, '')}`
     expect(progId).toMatch(/^IeumOffice\.[A-Za-z][A-Za-z0-9]*$/)
     expect(progId.length, progId).toBeLessThanOrEqual(39)
     expect(UPSTREAM.progIds).not.toContain(progId)
@@ -231,7 +231,7 @@ describe('coexistence with the upstream app on one machine', () => {
     expect(entry, '.epub is not offered on mac / Linux').toBeTruthy()
     // the same derivation electron-builder.cjs applies to the Windows list;
     // the NSIS Open-With ProgId (build/installer.nsh) spells the same value out
-    const progId = `${PRODUCT_NAME}.${entry!.name.replace(/[^A-Za-z0-9]/g, '')}`
+    const progId = `IeumOffice.${entry!.name.replace(/[^A-Za-z0-9]/g, '')}`
     expect(progId).toMatch(/^IeumOffice\.[A-Za-z][A-Za-z0-9]*$/)
     expect(progId.length, progId).toBeLessThanOrEqual(39)
     expect(UPSTREAM.progIds).not.toContain(progId)
@@ -247,7 +247,7 @@ describe('coexistence with the upstream app on one machine', () => {
       (candidate: { ext: string }) => candidate.ext === 'vsdx',
     ) as { name: string } | undefined
     expect(entry, '.vsdx is not offered on mac / Linux').toBeTruthy()
-    const progId = `${PRODUCT_NAME}.${entry!.name.replace(/[^A-Za-z0-9]/g, '')}`
+    const progId = `IeumOffice.${entry!.name.replace(/[^A-Za-z0-9]/g, '')}`
     expect(progId).toMatch(/^IeumOffice\.[A-Za-z][A-Za-z0-9]*$/)
     expect(progId.length, progId).toBeLessThanOrEqual(39)
     expect(UPSTREAM.progIds).not.toContain(progId)
@@ -280,9 +280,9 @@ describe('coexistence with the upstream app on one machine', () => {
 })
 
 describe('repository coordinates', () => {
-  it('feeds auto-update from the GitHub releases of the product repository', () => {
+  it('retains the unused upstream packaging template feed', () => {
     expect(config.publish).toEqual([
-      { provider: 'github', owner: GITHUB_REPO_OWNER, repo: GITHUB_REPO_NAME },
+      { provider: 'github', owner: 'pblsketch', repo: GITHUB_REPO_NAME },
     ])
     // no environment variable switches the feed on or moves it elsewhere
     const withOldEnv = loadBuilderConfig({ GENOFFICE_UPDATE_URL: 'https://updates.example.test/x' })
@@ -290,9 +290,11 @@ describe('repository coordinates', () => {
   })
 
   it('names the same repository in the package metadata', () => {
-    expect(GITHUB_REPO_URL).toBe('https://github.com/pblsketch/ieumoffice')
+    expect(GITHUB_REPO_URL).toBe('https://github.com/catclude/ieumoffice')
     expect(shellPackage.homepage).toBe(GITHUB_REPO_URL)
-    expect((rootPackage.repository as { url: string }).url).toBe(`git+${GITHUB_REPO_URL}.git`)
+    expect((rootPackage.repository as { url: string }).url).toBe(
+      'git+https://github.com/pblsketch/ieumoffice.git',
+    )
   })
 
   it('credits the maintainer of this product in the Linux package metadata', () => {

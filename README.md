@@ -1,3 +1,9 @@
+# Catclude Office MCP 포크 안내
+
+이 저장소의 새 배포본은 이음오피스 v0.14.4를 바탕으로 한 독립 포크 **Catclude Office MCP**입니다. 원 제작자의 공식 배포본이 아닙니다. 앱 자체의 AI 실행·설치·로그인을 제외하고 Orca/Codex에서 로컬 문서를 MCP로 편집하는 용도로 구성했습니다. 기존 Store 앱과 프로필·CLI를 교체하지 않습니다. 포크의 설치와 연결 방법은 `docs/fork-install.md`, 재배포 고지는 `FORK-NOTICE.md`를 봅니다. 아래의 원본 소개와 링크는 출처와 기능 배경을 위해 남깁니다.
+
+---
+
 # 이음오피스 (IeumOffice)
 
 **한국어** · [English](README.en.md)

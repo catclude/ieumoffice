@@ -94,11 +94,11 @@ describe('reading the stored choice', () => {
     expect(normalizeEditorOff({ off: ['pdfTools'] })).toEqual(['pdfTools'])
   })
 
-  it('reads AI as on unless it is exactly false', () => {
-    expect(normalizeAiFeatures(undefined)).toBe(true)
-    expect(normalizeAiFeatures(true)).toBe(true)
-    expect(normalizeAiFeatures('false')).toBe(true)
-    expect(normalizeAiFeatures(0)).toBe(true)
+  it('keeps built-in AI off regardless of stored values', () => {
+    expect(normalizeAiFeatures(undefined)).toBe(false)
+    expect(normalizeAiFeatures(true)).toBe(false)
+    expect(normalizeAiFeatures('false')).toBe(false)
+    expect(normalizeAiFeatures(0)).toBe(false)
     expect(normalizeAiFeatures(false)).toBe(false)
   })
 
@@ -124,9 +124,9 @@ describe('reading the stored choice', () => {
 })
 
 describe('the source editor mains read', () => {
-  it('answers everything on and AI on while no source is set', () => {
+  it('answers all editors on and built-in AI off while no source is set', () => {
     expect(appChoice()).toEqual(ALL_ON_APP_CHOICE)
-    expect(aiFeaturesOn()).toBe(true)
+    expect(aiFeaturesOn()).toBe(false)
     expect(isEditorItemOff('docs')).toBe(false)
   })
 

@@ -585,3 +585,10 @@ The Apache License 2.0 grants no rights to the names or logos "IeumOffice",
 Contact
 
 Trademark and copyright reports and licensing questions: pblsketch@gmail.com
+Catclude Office MCP fork modifications
+
+The catclude/ieumoffice fork adds live open-document MCP editing and an isolated
+Windows document-MCP distribution. It is not an official IeumOffice release.
+Built-in AI execution, installation and sign-in are excluded from its packaged
+application. The source history and FORK-NOTICE.md record the modifications.
+Fork source and support: https://github.com/catclude/ieumoffice.

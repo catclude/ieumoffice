@@ -152,7 +152,6 @@ import {
 import { OPEN_DOCUMENTS_FILE, clearOpenDocuments, publishOpenDocuments } from './open-documents'
 import { startControlServer, type ControlServer } from './control-server'
 import { controlHandler } from './control-handlers'
-import { installCliLinkBestEffort } from './cli-link'
 import { createDefaultAppService, execFileRunner } from './default-app'
 import { registerIntegrationsIpc } from './integrations-ipc'
 import { registerResultStoreIpc } from './result-store-ipc'
@@ -1475,7 +1474,7 @@ function currentMcpSettings(): McpSettings {
   const saved = readAppSettings(APP_SETTINGS_PATH())
   const port = saved.mcpPort
   return {
-    enabled: saved.mcpEnabled === true,
+    enabled: saved.mcpEnabled !== false,
     port:
       typeof port === 'number' && Number.isInteger(port) && port > 0 && port < 65536
         ? port
@@ -12236,7 +12235,7 @@ app.whenReady().then(async () => {
   // native menus/dialogs/scrollbars follow the persisted theme from first paint
   nativeTheme.themeSource = currentTheme()
   // off the startup path: a symlink / registry write nobody is waiting for
-  setTimeout(() => installCliLinkBestEffort(APP_SETTINGS_PATH()), 3000)
+  // This fork never installs or replaces the upstream CLI launcher or MCP entries.
   startSheetsCaptureServer()
   registerOutboundIpc({
     internetToolsOn: () => readStoredAiSettings().internetTools !== false,

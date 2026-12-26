@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { build as esbuild } from 'esbuild'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
+import { documentMcpForkPlugin } from '../../tools/document-mcp-fork-plugin.mjs'
 
 /**
  * The Node-mode page render script (src/render-pages/render-pages-node.ts):
@@ -52,7 +53,7 @@ export default defineConfig({
   // imported docs/sheets main modules are TS source with no build artifacts,
   // so externalizing them would break Node ESM resolution at runtime.
   main: {
-    plugins: [renderPagesScript()],
+    plugins: [documentMcpForkPlugin(), renderPagesScript()],
     // node:sqlite is a Node 22+ builtin the bundler's builtin list may predate;
     // index.js is a thin V8 compile-cache bootstrap that synchronously requires ./shell-main.js.
     build: {

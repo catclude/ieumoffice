@@ -1,3 +1,9 @@
+# Catclude Office MCP fork
+
+New releases from this repository are **Catclude Office MCP**, an independent fork of IeumOffice v0.14.4, not an official upstream distribution. Built-in AI program execution, installation and sign-in are excluded; use Orca/Codex as the external client for local document MCP editing. The fork preserves the Store app, its profile and the existing CLI. See `docs/fork-install.md` and `FORK-NOTICE.md`. The upstream introduction below remains as attribution and background.
+
+---
+
 # IeumOffice
 
 [한국어](README.md) · **English**

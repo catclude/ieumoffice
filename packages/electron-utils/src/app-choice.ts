@@ -71,10 +71,10 @@ export const ALL_ON_APP_CHOICE: {
   readonly off: readonly EditorItemId[]
   readonly aiFeatures: boolean
   readonly locked: false
-} = Object.freeze({ off: Object.freeze([]), aiFeatures: true, locked: false })
+} = Object.freeze({ off: Object.freeze([]), aiFeatures: false, locked: false })
 
 function allOn(): AppChoice {
-  return { off: [], aiFeatures: true, locked: false }
+  return { off: [], aiFeatures: false, locked: false }
 }
 
 /** the keys in userData/app-settings.json */
@@ -136,9 +136,10 @@ export function normalizeEditorOff(raw: unknown): EditorItemId[] {
   return allEditorsOff(off) ? [] : off
 }
 
-/** AI is on unless the value is exactly false */
+/** This document MCP distribution keeps built-in AI disabled in every profile. */
 export function normalizeAiFeatures(raw: unknown): boolean {
-  return raw !== false
+  void raw
+  return false
 }
 
 /** The choice stored in the whole app-settings object */
